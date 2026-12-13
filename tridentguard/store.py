@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 
@@ -11,23 +12,30 @@ OSV_TTL = 6 * 3600
 REPORT_TTL = 7 * 24 * 3600
 
 
+_lock = threading.Lock()
+_con: sqlite3.Connection | None = None
+_con_path: str | None = None
+
+
 def _connect() -> sqlite3.Connection:
-    con = sqlite3.connect(DB_PATH)
-    con.execute("""create table if not exists osv_cache (
-        key text primary key, payload text not null, fetched_at real not null)""")
-    con.execute("""create table if not exists reports (
-        id text primary key, repo text not null, created_at real not null, payload text not null)""")
-    return con
+    global _con, _con_path
+    if _con is None or _con_path != DB_PATH:
+        con = sqlite3.connect(DB_PATH, check_same_thread=False)
+        con.execute("pragma journal_mode=wal")
+        con.execute("""create table if not exists osv_cache (
+            key text primary key, payload text not null, fetched_at real not null)""")
+        con.execute("""create table if not exists reports (
+            id text primary key, repo text not null, created_at real not null, payload text not null)""")
+        _con, _con_path = con, DB_PATH
+    return _con
 
 
 @contextmanager
 def db():
-    con = _connect()
-    try:
+    with _lock:
+        con = _connect()
         yield con
         con.commit()
-    finally:
-        con.close()
 
 
 def osv_get(key: str):
