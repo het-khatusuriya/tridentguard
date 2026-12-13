@@ -1,0 +1,20 @@
+# Policy for this repository (TridentGuard scans itself in CI).
+version: 1
+rules:
+  - name: no-malicious-or-critical
+    description: Block on malware or critical CVEs
+    when: {kind: vuln, min_severity: critical}
+    action: block
+  - name: no-typosquats
+    when: {kind: typosquat}
+    action: block
+  - name: high-vuln-in-use
+    when: {kind: vuln, min_severity: high, reachable: true}
+    action: block
+  - name: pin-actions
+    when: {kind: actions, title_contains: "not pinned"}
+    action: block
+  - name: dockerfile-hygiene
+    when: {kind: docker, min_severity: medium}
+    action: warn
+ignore: []
