@@ -1,0 +1,19 @@
+name: ci
+on:
+  pull_request_target:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: tj-actions/changed-files@v45
+      - run: pip install -r requirements.txt
+      - run: echo "Checking ${{ github.event.pull_request.title }}"
+      - run: pytest
