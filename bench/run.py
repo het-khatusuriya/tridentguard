@@ -20,7 +20,7 @@ REPOS = [
     "gin-gonic/gin",
     "tiangolo/fastapi",
     "axios/axios",
-    "vercel/next.js",
+    "pallets/jinja",
 ]
 
 
