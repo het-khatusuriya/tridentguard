@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block body %}
+<section class="hero">
+  <h1>Is this repo safe to ship?</h1>
+  <form method="post" action="/scan" class="scan">
+    <input type="text" name="repo" value="{{ repo or '' }}" placeholder="owner/repo or https://github.com/owner/repo" required autofocus>
+    <button type="submit">Scan</button>
+  </form>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <p class="hint">Dependencies, Dockerfiles and workflows. Try <code>het-khatusuriya/tridentguard-demo-app</code> or <code>psf/requests</code>.</p>
+</section>
+
+{% if recent %}
+<section>
+  <h2>Recent</h2>
+  <table class="recent">
+    {% for r in recent %}
+    <tr>
+      <td><a href="/r/{{ r.id }}">{{ r.repo }}</a></td>
+      <td><span class="verdict {{ r.verdict|lower }}">{{ r.verdict }}</span></td>
+      <td class="num">{{ r.score }}/100</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

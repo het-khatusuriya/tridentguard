@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ r.repo }} &middot; {{ r.verdict }} - TridentGuard{% endblock %}
+{% block body %}
+<section class="head">
+  <div>
+    <p class="crumb"><a href="/">scans</a> / <a href="https://github.com/{{ r.repo }}">{{ r.repo }}</a> @ <code>{{ r.commit[:10] }}</code></p>
+    <h1><span class="verdict big {{ r.verdict|lower }}">{{ r.verdict }}</span> {{ r.summary.headline }}</h1>
+    <p class="lede">{{ r.summary.risk }}</p>
+  </div>
+  <dl class="stats">
+    <div><dt>score</dt><dd>{{ r.score }}<small>/100</small></dd></div>
+    <div><dt>packages</dt><dd>{{ r.packages|length }}<small> {{ r.scan.pinned }} pinned</small></dd></div>
+    <div><dt>findings</dt><dd>{{ r.findings|length }}</dd></div>
+    <div><dt>scan time</dt><dd>{{ "%.1f"|format(r.timings.total) }}<small>s</small></dd></div>
+  </dl>
+</section>
+
+<section class="grid">
+  <div class="col">
+    <h2>Fix these first</h2>
+    <ol class="priorities">
+      {% for p in r.summary.priorities %}
+      <li><strong>{{ p.finding }}</strong><br><span>{{ p.why }}</span></li>
+      {% endfor %}
+    </ol>
+    <p class="muted">{{ r.summary.effort }}</p>
+  </div>
+  <div class="col">
+    <h2>Policy</h2>
+    <p class="muted">{{ "repository tridentguard.yml" if r.scan.policy_source == "repo" else "built-in default policy" }}</p>
+    <table class="rules">
+      {% for rule in r.rules %}
+      <tr><td><span class="pill {{ rule.action }}">{{ rule.action }}</span></td><td>{{ rule.rule }}</td><td class="num">{{ rule.matched|length }}</td></tr>
+      {% else %}
+      <tr><td colspan="3" class="muted">No rule matched.</td></tr>
+      {% endfor %}
+    </table>
+    <p class="counts">
+      {% for k, v in r.counts.items() if v %}<span class="sev {{ k }}">{{ v }} {{ k }}</span> {% endfor %}
+    </p>
+  </div>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  {% if r.findings %}
+  <table class="findings">
+    <thead><tr><th>severity</th><th>what</th><th>where</th><th>fix</th></tr></thead>
+    <tbody>
+    {% for f in r.findings %}
+    <tr>
+      <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
+      <td>
+        <strong>{{ f.title }}</strong>
+        {% if f.reachable is true %}<span class="tag hot">imported by your code</span>{% elif f.reachable is false %}<span class="tag">not imported</span>{% endif %}
+        <div class="detail">{{ f.detail }}</div>
+        {% if f.ids %}<div class="ids">{% for i in f.ids[:4] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}{% if f.ids|length > 4 %}+{{ f.ids|length - 4 }} more{% endif %}</div>{% endif %}
+      </td>
+      <td class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</td>
+      <td class="fixcell">{% if f.fix %}<code>{{ f.fix }}</code>{% endif %}{% if f.fixable %}<span class="tag auto">auto</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Nothing found.</p>
+  {% endif %}
+</section>
+
+{% if r.fix and r.fix.diff %}
+<section>
+  <h2>Automatic fix</h2>
+  <p>{{ r.fix.actions|length }} changes.
+  {% if r.pr_url %}<a class="button" href="{{ r.pr_url }}">View pull request</a>
+  {% elif r.pr_allowed %}<form method="post" action="/r/{{ r.id }}/pr" class="inline"><button type="submit">Open pull request</button></form>
+  {% else %}<span class="muted">apply with <code>git apply</code></span>{% endif %}</p>
+  <ul class="changes">{% for a in r.fix.actions %}<li>{{ a.describe }} <span class="muted">{{ a.file }}</span></li>{% endfor %}</ul>
+  <pre class="diff">{% for line in r.fix.diff.splitlines() %}<span class="{% if line.startswith('+') and not line.startswith('+++') %}add{% elif line.startswith('-') and not line.startswith('---') %}del{% elif line.startswith('@@') %}hunk{% endif %}">{{ line }}</span>
+{% endfor %}</pre>
+</section>
+{% endif %}
+
+<p class="meta muted">{{ r.files_seen }} files &middot; {% for m in r.scan.manifests %}<code>{{ m }}</code> {% endfor %}&middot; <a href="/r/{{ r.id }}.json">json</a> &middot; <code>/badge/{{ r.repo }}.svg</code></p>
+{% endblock %}
