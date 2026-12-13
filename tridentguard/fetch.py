@@ -17,7 +17,8 @@ _INTERESTING = (
     "go.mod", "dockerfile",
 )
 _CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go")
-_SKIP_DIRS = ("node_modules/", "vendor/", ".venv/", "venv/", "site-packages/", "dist/", "build/", ".git/")
+_SKIP_DIRS = ("node_modules/", "vendor/", ".venv/", "venv/", "site-packages/", "dist/", "build/", ".git/",
+              "fixtures/", "testdata/", "__fixtures__/")
 
 _URL = re.compile(r"^(?:https?://)?(?:www\.)?github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?(?:/(?:tree|commit)/(?P<ref>[\w./-]+))?/?$")
 

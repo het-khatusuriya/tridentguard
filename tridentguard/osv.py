@@ -9,6 +9,7 @@ from . import store
 from .models import Finding, Package, Severity
 
 OSV_QUERY = "https://api.osv.dev/v1/query"
+OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 _ECO = {"PyPI": "PyPI", "npm": "npm", "Go": "Go"}
 _KEEP = ("id", "summary", "aliases", "affected", "database_specific", "severity", "published")
 
@@ -87,6 +88,30 @@ def _dedupe(vulns: list[dict]) -> list[dict]:
     return out
 
 
+async def _prefilter(client: httpx.AsyncClient, pkgs: list[Package]) -> set[int]:
+    """One batch call tells us which packages have any advisory at all, so clean
+    packages (the vast majority in a lockfile) never need a detail query."""
+    hits: set[int] = set()
+    for start in range(0, len(pkgs), 500):
+        chunk = pkgs[start:start + 500]
+        body = {"queries": [{"package": {"name": p.name, "ecosystem": _ECO[p.ecosystem]}, "version": p.version}
+                            for p in chunk]}
+        try:
+            r = await client.post(OSV_BATCH, json=body, timeout=30)
+            r.raise_for_status()
+            results = r.json().get("results", [])
+        except (httpx.HTTPError, ValueError):
+            hits.update(range(start, start + len(chunk)))   # unknown: query them individually
+            continue
+        for i, res in enumerate(results):
+            if res.get("vulns"):
+                hits.add(start + i)
+            else:
+                p = chunk[i]
+                store.osv_put(f"pkg:{p.ecosystem}:{p.name}:{p.version}", [])
+    return hits
+
+
 async def check(packages: list[Package], client: httpx.AsyncClient | None = None) -> list[Finding]:
     pinned = [p for p in packages if p.version and p.ecosystem in _ECO]
     if not pinned:
@@ -103,6 +128,10 @@ async def check(packages: list[Package], client: httpx.AsyncClient | None = None
                 return p, None
 
     try:
+        uncached = [i for i, p in enumerate(pinned)
+                    if store.osv_get(f"pkg:{p.ecosystem}:{p.name}:{p.version}") is None]
+        if len(uncached) > 20:
+            await _prefilter(client, [pinned[i] for i in uncached])
         results = await asyncio.gather(*(one(p) for p in pinned))
     finally:
         if own:
