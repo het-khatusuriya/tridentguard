@@ -31,11 +31,16 @@ class Package:
     source: str             # file it came from
     line: int = 0
     dev: bool = False
+    direct: bool = True
+    latest: Optional[str] = None
+    released: Optional[str] = None   # date of the latest release, YYYY-MM-DD
+    license: Optional[str] = None
+    behind: Optional[str] = None     # "2 major", "minor", "patch", "current"
 
 
 @dataclass
 class Finding:
-    kind: str               # vuln | typosquat | docker | actions | manifest
+    kind: str               # vuln | typosquat | supply | license | secret | docker | actions
     severity: Severity
     title: str
     detail: str
@@ -84,4 +89,5 @@ class Report:
     def score(self) -> int:
         weights = {"critical": 25, "high": 12, "medium": 5, "low": 2, "info": 0}
         loss = sum(weights[f.severity.value] for f in self.findings)
+        loss += 15 * sum(1 for f in self.findings if f.data.get("kev"))
         return max(0, 100 - loss)

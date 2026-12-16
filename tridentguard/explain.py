@@ -35,7 +35,7 @@ def _brief(f: Finding) -> dict:
     return {
         "kind": f.kind, "severity": f.severity.value, "title": f.title, "file": f.file,
         "package": f.package, "reachable": f.reachable, "fix": f.fix,
-        "ids": f.ids[:3],
+        "ids": f.ids[:3], "exploited": bool(f.data.get("kev")), "epss": f.data.get("epss"),
     }
 
 
@@ -45,10 +45,16 @@ def _local(report: Report) -> Summary:
     crit = [f for f in fs if f.severity.value == "critical"]
     typo = [f for f in fs if f.kind == "typosquat"]
     ci = [f for f in fs if f.kind == "actions" and f.severity.rank >= 3]
+    kev = [f for f in fs if f.data.get("kev")]
+    leaked = [f for f in fs if f.kind == "secret" and f.severity.rank >= 3]
     counts = report.by_severity()
 
     if report.verdict.value == "PASS":
         headline = "Nothing in this repo violates the policy."
+    elif kev:
+        headline = f"{kev[0].package} has a vulnerability that is being exploited right now."
+    elif leaked:
+        headline = f"A live credential is committed in {leaked[0].file}."
     elif typo:
         headline = f"Stop: {typo[0].package} looks like a typosquat of a popular package."
     elif ci:
@@ -71,16 +77,22 @@ def _local(report: Report) -> Summary:
         bits.append(f"{len(unused)} vulnerable packages are never imported and can be upgraded at leisure or removed")
     if ci:
         bits.append("the workflow findings mean anyone who opens a PR may run code with your secrets")
+    if leaked:
+        bits.append(f"{len(leaked)} committed credential{'s' if len(leaked) > 1 else ''} must be revoked, not just deleted")
     risk = ". ".join(b[0].upper() + b[1:] for b in bits) + "." if bits else "Only low-impact findings were reported."
 
-    order = sorted(fs, key=lambda f: (-f.severity.rank, f.reachable is not True, f.kind != "typosquat"))
+    order = sorted(fs, key=lambda f: (not f.data.get("kev"), -f.severity.rank, f.kind != "secret",
+                                      f.reachable is not True, f.kind != "typosquat"))
     pri = []
     for f in order[:5]:
         why = {
             "typosquat": "may be malicious; confirm the author before installing anything",
             "actions": "CI is the easiest place to steal tokens and poison releases",
             "docker": "build-time and runtime exposure for every container you ship",
-            "vuln": "used by your code" if f.reachable else ("listed but not imported" if f.reachable is False else "known exploitable CVE"),
+            "secret": "revoke first, then remove; the git history keeps it",
+            "supply": "the registry itself says this package should not be trusted as-is",
+            "vuln": "exploited in the wild" if f.data.get("kev") else ("used by your code" if f.reachable
+                    else ("listed but not imported" if f.reachable is False else "known exploitable CVE")),
         }.get(f.kind, "")
         pri.append(Priority(finding=f.title[:120], why=why[:240]))
 

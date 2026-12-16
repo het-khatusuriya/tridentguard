@@ -22,6 +22,16 @@ rules:
     when: {kind: vuln, min_severity: critical}
     action: block
 
+  - name: exploited-in-the-wild
+    description: Block CVEs on CISA's known-exploited list, whatever their CVSS
+    when: {kind: vuln, exploited: true}
+    action: block
+
+  - name: no-secrets
+    description: Block committed credentials outside test code
+    when: {kind: secret, min_severity: high}
+    action: block
+
   - name: no-typosquats
     description: Block likely typosquats until a human confirms the package
     when: {kind: typosquat}
@@ -52,6 +62,11 @@ rules:
     when: {kind: docker, min_severity: medium}
     action: warn
 
+  - name: package-health
+    description: Warn on yanked, deprecated or install-script packages
+    when: {kind: supply, min_severity: medium}
+    action: warn
+
 ignore: []   # finding ids or package names to skip, e.g. ["GHSA-xxxx", "lodash"]
 """
 
@@ -74,8 +89,11 @@ def _predicate(when: dict) -> Callable[[Finding], bool]:
     reachable = when.get("reachable")
     contains = (when.get("title_contains") or "").lower()
     package = when.get("package")
+    exploited = when.get("exploited")
 
     def pred(f: Finding) -> bool:
+        if exploited is not None and bool(f.data.get("kev")) is not exploited:
+            return False
         if kind and f.kind != kind:
             return False
         if min_sev is not None and f.severity.rank < min_sev:

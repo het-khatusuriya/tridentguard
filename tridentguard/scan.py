@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from dataclasses import asdict
 
 import httpx
 
-from . import osv, reach, typosquat
+from . import exploit, osv, reach, registry, secrets, typosquat
 from .fetch import Snapshot, snapshot
 from .lint import lint_all
 from .manifests import parse_all
@@ -23,14 +24,20 @@ async def scan_snapshot(snap: Snapshot, policy_text: str | None = None,
     t["parse"] = time.perf_counter() - t0
 
     t1 = time.perf_counter()
-    findings = await osv.check(packages, client)
+    findings, supply = await asyncio.gather(osv.check(packages, client), registry.check(packages, client))
     t["osv"] = time.perf_counter() - t1
 
     t2 = time.perf_counter()
+    await exploit.annotate(findings, client)
+    t["exploit"] = time.perf_counter() - t2
+
+    t3 = time.perf_counter()
     reach.annotate(findings, snap.code)
+    findings += supply
     findings += typosquat.check(packages)
+    findings += secrets.scan({**snap.manifests, **snap.code})
     findings += lint_all(snap.manifests)
-    t["lint"] = time.perf_counter() - t2
+    t["lint"] = time.perf_counter() - t3
 
     policy_text = policy_text if policy_text is not None else snap.manifests.get("tridentguard.yml")
     policy = Policy.load(policy_text)
@@ -41,8 +48,12 @@ async def scan_snapshot(snap: Snapshot, policy_text: str | None = None,
     report = Report(snap.full_name, snap.ref, snap.commit, packages, findings, rules, verdict, t,
                     files_seen=snap.files_seen)
     report.scan_info = {"policy_source": policy.source, "ignored": len(ignored),
-                      "manifests": sorted(snap.manifests),
-                        "pinned": sum(1 for p in packages if p.version)}
+                        "manifests": sorted(m for m in snap.manifests if not m.startswith(".github/")),
+                        "workflows": sum(1 for m in snap.manifests if m.startswith(".github/workflows/")),
+                        "pinned": sum(1 for p in packages if p.version),
+                        "direct": sum(1 for p in packages if p.direct),
+                        "exploited": sum(1 for f in findings if f.data.get("kev")),
+                        "ecosystems": sorted({p.ecosystem for p in packages})}
     return report
 
 

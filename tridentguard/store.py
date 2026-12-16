@@ -38,15 +38,15 @@ def db():
         con.commit()
 
 
-def osv_get(key: str):
+def cache_get(key: str, ttl: float = OSV_TTL):
     with db() as con:
         row = con.execute("select payload, fetched_at from osv_cache where key=?", (key,)).fetchone()
-    if row and time.time() - row[1] < OSV_TTL:
+    if row and time.time() - row[1] < ttl:
         return json.loads(row[0])
     return None
 
 
-def osv_put(key: str, payload) -> None:
+def cache_put(key: str, payload) -> None:
     with db() as con:
         con.execute("insert or replace into osv_cache values (?,?,?)",
                     (key, json.dumps(payload), time.time()))

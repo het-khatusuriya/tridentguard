@@ -10,13 +10,25 @@ from .models import Finding, Package, Severity
 
 OSV_QUERY = "https://api.osv.dev/v1/query"
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
-_ECO = {"PyPI": "PyPI", "npm": "npm", "Go": "Go"}
+_ECO = {"PyPI": "PyPI", "npm": "npm", "Go": "Go", "crates.io": "crates.io"}
+_EDITABLE = ("requirements", "constraints", "package.json")
 _KEEP = ("id", "summary", "aliases", "affected", "database_specific", "severity", "published")
 
 
 def _vtuple(v: str) -> tuple:
     parts = re.findall(r"\d+|[a-zA-Z]+", v.lstrip("v"))
     return tuple(int(p) if p.isdigit() else -1 for p in parts)
+
+
+def _jump(cur: str | None, new: str) -> str:
+    """How big the upgrade is, so a reviewer knows whether to expect breakage."""
+    a = [x for x in _vtuple(cur or "0") if x >= 0] + [0, 0, 0]
+    b = [x for x in _vtuple(new) if x >= 0] + [0, 0, 0]
+    if b[0] != a[0]:
+        return "major"
+    if b[1] != a[1]:
+        return "minor"
+    return "patch"
 
 
 def _severity(vuln: dict) -> Severity:
@@ -57,7 +69,7 @@ def _slim(v: dict) -> dict:
 
 async def _query(client: httpx.AsyncClient, p: Package) -> list[dict]:
     key = f"pkg:{p.ecosystem}:{p.name}:{p.version}"
-    hit = store.osv_get(key)
+    hit = store.cache_get(key)
     if hit is not None:
         return hit
     body = {"package": {"name": p.name, "ecosystem": _ECO[p.ecosystem]}, "version": p.version}
@@ -73,7 +85,7 @@ async def _query(client: httpx.AsyncClient, p: Package) -> list[dict]:
         token = data.get("next_page_token")
         if not token:
             break
-    store.osv_put(key, vulns)
+    store.cache_put(key, vulns)
     return vulns
 
 
@@ -108,7 +120,7 @@ async def _prefilter(client: httpx.AsyncClient, pkgs: list[Package]) -> set[int]
                 hits.add(start + i)
             else:
                 p = chunk[i]
-                store.osv_put(f"pkg:{p.ecosystem}:{p.name}:{p.version}", [])
+                store.cache_put(f"pkg:{p.ecosystem}:{p.name}:{p.version}", [])
     return hits
 
 
@@ -129,7 +141,7 @@ async def check(packages: list[Package], client: httpx.AsyncClient | None = None
 
     try:
         uncached = [i for i, p in enumerate(pinned)
-                    if store.osv_get(f"pkg:{p.ecosystem}:{p.name}:{p.version}") is None]
+                    if store.cache_get(f"pkg:{p.ecosystem}:{p.name}:{p.version}") is None]
         if len(uncached) > 20:
             await _prefilter(client, [pinned[i] for i in uncached])
         results = await asyncio.gather(*(one(p) for p in pinned))
@@ -154,14 +166,16 @@ async def check(packages: list[Package], client: httpx.AsyncClient | None = None
         top = unique[0]
         n = len(unique)
         cves = sorted({a for v in unique for a in (v.get("aliases") or []) if a.startswith("CVE")})
+        editable = p.source.rsplit("/", 1)[-1].lower().startswith(_EDITABLE)
         findings.append(Finding(
             "vuln", worst,
             f"{p.name} {p.version} has {n} known vulnerabilit{'y' if n == 1 else 'ies'}",
             (top.get("summary") or top.get("details") or "").strip()[:300],
             p.source, p.line, package=p.name, version=p.version,
             ids=[v["id"] for v in unique],
-            fix=f"Upgrade to {target}" if target else None, fixable=bool(target),
-            data={"fixed": target, "ecosystem": p.ecosystem, "dev": p.dev, "cves": cves[:8],
+            fix=f"Upgrade to {target}" if target else None, fixable=bool(target) and editable,
+            data={"fixed": target, "ecosystem": p.ecosystem, "dev": p.dev, "cves": cves[:60],
+                  "jump": _jump(p.version, target) if target else None,
                   "worst_id": top["id"], "unfixed": len(unique) - len(fixes)},
         ))
     return findings
