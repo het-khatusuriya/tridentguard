@@ -34,6 +34,8 @@ form.scan input:focus { outline: 2px solid var(--teal); outline-offset: 1px; bor
 button, .button { font: inherit; font-weight: 600; padding: .65rem 1.2rem; background: var(--teal); color: #fff; border: 0; border-radius: 4px; cursor: pointer; text-decoration: none; display: inline-block; }
 button:hover, .button:hover { background: #085e5a; }
 .hint { font-size: .88rem; color: var(--muted); margin: .7rem 0 0; }
+.scan-static { display: flex; align-items: center; gap: 1rem; margin: 0; }
+.scan-static .hint { margin: 0; }
 
 .checks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 2rem; }
 .checks > div { border: 1px solid var(--line); border-radius: 6px; padding: 1rem 1.1rem; }

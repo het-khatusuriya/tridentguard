@@ -2,7 +2,7 @@
 
 One scan of a GitHub repository, one verdict, the reasons, and the fix as a pull request.
 
-Live: _coming shortly_ · Demo target: [tridentguard-demo-app](https://github.com/het-khatusuriya/tridentguard-demo-app)
+Live: [het-khatusuriya.github.io/tridentguard](https://het-khatusuriya.github.io/tridentguard/) (static reports rebuilt by Actions; run `python -m tridentguard serve` for the interactive version) · Demo target: [tridentguard-demo-app](https://github.com/het-khatusuriya/tridentguard-demo-app)
 
 ![ci](https://github.com/het-khatusuriya/tridentguard/actions/workflows/ci.yml/badge.svg)
 
@@ -130,6 +130,7 @@ tridentguard/
   web/            FastAPI app, templates, css
   cli.py
 action.yml        composite GitHub Action
+scripts/          build_site.py renders the dashboard as static pages
 tests/            pytest; OSV, registries and GitHub mocked with respx
 bench/            run.py and RESULTS.md
 docs/             architecture.md

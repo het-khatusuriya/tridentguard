@@ -56,7 +56,7 @@ async def healthz():
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {
-        "recent": store.recent_reports(10), "version": __version__,
+        "recent": store.recent_reports(10), "version": __version__, "root": "/",
     })
 
 
@@ -89,12 +89,12 @@ async def scan(request: Request, repo: str = Form(...)):
         d = await _scan(repo)
     except RepoError as e:
         return templates.TemplateResponse(request, "index.html", {
-            "recent": store.recent_reports(10), "error": str(e), "repo": repo, "version": __version__,
+            "recent": store.recent_reports(10), "error": str(e), "repo": repo, "version": __version__, "root": "/",
         }, status_code=400)
     except httpx.HTTPError as e:
         return templates.TemplateResponse(request, "index.html", {
             "recent": store.recent_reports(10), "error": f"Upstream error: {e.__class__.__name__}",
-            "repo": repo, "version": __version__,
+            "repo": repo, "version": __version__, "root": "/",
         }, status_code=502)
     return RedirectResponse(f"/r/{d['id']}", status_code=303)
 
@@ -129,7 +129,7 @@ async def report(request: Request, rid: str):
     if not d:
         raise HTTPException(404)
     return templates.TemplateResponse(request, "report.html", {
-        "r": d, "version": __version__, "base": str(request.base_url).rstrip("/")})
+        "r": d, "version": __version__, "root": "/", "base": str(request.base_url).rstrip("/")})
 
 
 @app.post("/r/{rid}/pr")

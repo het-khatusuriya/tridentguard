@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}TridentGuard{% endblock %}</title>
-<link rel="stylesheet" href="/static/site.css">
+<link rel="stylesheet" href="{{ root }}static/site.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='4' width='3' height='10' fill='%230b7a75'/%3E%3Crect x='6.5' y='1' width='3' height='13' fill='%230b7a75'/%3E%3Crect x='11' y='4' width='3' height='10' fill='%230b7a75'/%3E%3C/svg%3E">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/"><span class="mark"></span>TridentGuard</a>
+  <a class="brand" href="{{ root }}"><span class="mark"></span>TridentGuard</a>
   <nav>
-    <a href="/policy.yml">policy</a>
+    <a href="{{ root }}policy.yml">policy</a>
     <a href="https://github.com/het-khatusuriya/tridentguard#github-action">action</a>
     <a href="https://github.com/het-khatusuriya/tridentguard#api">api</a>
     <a href="https://github.com/het-khatusuriya/tridentguard">source</a>
@@ -20,6 +20,6 @@
 <main>
 {% block body %}{% endblock %}
 </main>
-<footer>v{{ version }} &middot; public GitHub repositories &middot; reports kept 7 days &middot; nothing from the scanned repo is executed</footer>
+<footer>v{{ version }} &middot; public GitHub repositories &middot; {% if static %}rebuilt by GitHub Actions{% else %}reports kept 7 days{% endif %} &middot; nothing from the scanned repo is executed</footer>
 </body>
 </html>

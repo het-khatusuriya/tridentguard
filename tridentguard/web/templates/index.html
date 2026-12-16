@@ -3,12 +3,16 @@
 <section class="hero">
   <h1>Is this repository safe to ship?</h1>
   <p class="sub">Paste any public GitHub repo. You get one verdict, the reasons, and the fix as a diff or a pull request.</p>
+  {% if static %}
+  <p class="scan-static"><a class="button" href="https://github.com/het-khatusuriya/tridentguard/actions/workflows/pages.yml">Scan a repository</a> <span class="hint">Run workflow, enter <code>owner/repo</code>; the report is published here about a minute later. Or run it locally: <code>pip install -r requirements.txt &amp;&amp; python -m tridentguard serve</code></span></p>
+  {% else %}
   <form method="post" action="/scan" class="scan">
     <input type="text" name="repo" value="{{ repo or '' }}" placeholder="owner/repo or https://github.com/owner/repo" required autofocus>
     <button type="submit">Scan</button>
   </form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <p class="hint">Try <code>het-khatusuriya/tridentguard-demo-app</code> or <code>psf/requests</code>. Scans take 2 to 15 seconds.</p>
+  {% endif %}
 </section>
 
 <section class="checks">
@@ -65,11 +69,11 @@
 
 {% if recent %}
 <section>
-  <h2>Recent scans</h2>
+  <h2>{% if static %}Reports{% else %}Recent scans{% endif %}</h2>
   <table class="recent">
     {% for r in recent %}
     <tr>
-      <td><a href="/r/{{ r.id }}">{{ r.repo }}</a></td>
+      <td><a href="{{ root }}r/{{ r.id }}">{{ r.repo }}</a></td>
       <td><span class="verdict {{ r.verdict|lower }}">{{ r.verdict }}</span></td>
       <td class="num">{{ r.score }}<span class="muted">/100</span></td>
     </tr>

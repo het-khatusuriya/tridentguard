@@ -8,7 +8,7 @@
 {% set blocking = r.rules|selectattr('action', 'equalto', 'block')|list %}
 {% set warning = r.rules|selectattr('action', 'equalto', 'warn')|list %}
 
-<p class="crumb"><a href="/">scans</a> / <a href="https://github.com/{{ r.repo }}">{{ r.repo }}</a> <span class="muted">{{ r.ref }} @ {{ r.commit[:10] }}</span></p>
+<p class="crumb"><a href="{{ root }}">scans</a> / <a href="https://github.com/{{ r.repo }}">{{ r.repo }}</a> <span class="muted">{{ r.ref }} @ {{ r.commit[:10] }}</span></p>
 
 <section class="verdict-box {{ r.verdict|lower }}">
   <div class="v">{{ r.verdict }}</div>
@@ -41,9 +41,9 @@
     {% if r.fix and r.fix.diff %}<a href="#fix">Fix <b>{{ r.fix.actions|length }}</b></a>{% endif %}
   </nav>
   <div class="exports">
-    <a href="/r/{{ r.id }}.json">json</a>
-    <a href="/r/{{ r.id }}.sbom.json">sbom</a>
-    <a href="/r/{{ r.id }}.sarif">sarif</a>
+    <a href="{{ root }}r/{{ r.id }}.json">json</a>
+    <a href="{{ root }}r/{{ r.id }}.sbom.json">sbom</a>
+    <a href="{{ root }}r/{{ r.id }}.sarif">sarif</a>
     {% if r.pr_url %}<a class="button" href="{{ r.pr_url }}">View pull request</a>
     {% elif r.pr_allowed and r.fix and r.fix.diff %}<form method="post" action="/r/{{ r.id }}/pr" class="inline"><button type="submit">Open fix PR</button></form>{% endif %}
   </div>
@@ -192,6 +192,6 @@
 
 <p class="meta">
   <span>{{ r.files_seen }} files &middot; {% for m in r.scan.manifests %}<code>{{ m }}</code> {% endfor %}&middot; policy: {{ "repository tridentguard.yml" if r.scan.policy_source == "repo" else "default" }}</span>
-  <code>[![tridentguard]({{ base }}/badge/{{ r.repo }}.svg)]({{ base }})</code>
+  {% if not static %}<code>[![tridentguard]({{ base }}/badge/{{ r.repo }}.svg)]({{ base }})</code>{% endif %}
 </p>
 {% endblock %}
