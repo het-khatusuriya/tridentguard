@@ -4,6 +4,7 @@ import re
 
 from ..models import Package
 from . import parser
+from ._toml import loads as toml_loads
 
 _REQ = re.compile(
     r"^\s*(?P<name>[A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*"
@@ -33,11 +34,7 @@ def parse_requirements(path: str, text: str):
 @parser("pyproject.toml")
 def parse_pyproject(path: str, text: str):
     try:
-        import tomllib
-    except ModuleNotFoundError:  # py<3.11
-        return
-    try:
-        data = tomllib.loads(text)
+        data = toml_loads(text)
     except Exception:
         return
     deps = list(data.get("project", {}).get("dependencies", []))

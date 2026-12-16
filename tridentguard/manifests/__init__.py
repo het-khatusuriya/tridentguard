@@ -45,4 +45,4 @@ def parse_all(files: dict[str, str]) -> list[Package]:
     return out
 
 
-from . import pip, npm, gomod  # noqa: E402,F401  (registers parsers)
+from . import pip, npm, gomod, locks  # noqa: E402,F401  (registers parsers)

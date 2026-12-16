@@ -9,3 +9,5 @@ dist/
 build/
 *.egg-info/
 .cache/
+*.db-shm
+*.db-wal

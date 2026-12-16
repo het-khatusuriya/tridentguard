@@ -13,10 +13,13 @@ MAX_FILE = 512 * 1024            # bytes per file we keep in memory
 MAX_FILES = 4000
 
 _INTERESTING = (
-    "requirements", "constraints", "pyproject.toml", "package.json", "package-lock.json",
-    "go.mod", "dockerfile",
+    "requirements", "constraints", "pyproject.toml", "poetry.lock", "pipfile.lock",
+    "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml",
+    "go.mod", "cargo.toml", "cargo.lock", "dockerfile", "tridentguard.yml",
 )
-_CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go")
+_CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs",
+             ".rb", ".php", ".java", ".kt", ".cs", ".sh", ".env", ".yml", ".yaml", ".toml",
+             ".ini", ".cfg", ".properties", ".json")
 _SKIP_DIRS = ("node_modules/", "vendor/", ".venv/", "venv/", "site-packages/", "dist/", "build/", ".git/",
               "fixtures/", "testdata/", "__fixtures__/")
 
@@ -66,7 +69,7 @@ def _wanted(path: str) -> str | None:
     name = path.rsplit("/", 1)[-1].lower()
     if name.startswith(_INTERESTING) or name.endswith(".dockerfile") or path.startswith(".github/workflows/"):
         return "manifest"
-    if name.endswith(_CODE_EXT):
+    if name.endswith(_CODE_EXT) or name.startswith(".env"):
         return "code"
     return None
 

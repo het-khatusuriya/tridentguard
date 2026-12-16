@@ -37,4 +37,4 @@ def parse_package_lock(path: str, text: str):
         if (name, version) in seen or not version:
             continue
         seen.add((name, version))
-        yield Package("npm", name, version, path, dev=bool(meta.get("dev")))
+        yield Package("npm", name, version, path, dev=bool(meta.get("dev")), direct=False)

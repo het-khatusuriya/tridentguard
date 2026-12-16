@@ -16,6 +16,9 @@ _PY_ALIASES = {
 }
 
 
+_SRC = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs")
+
+
 def _py_module(name: str) -> str:
     return _PY_ALIASES.get(name.lower(), name.lower().replace("-", "_"))
 
@@ -30,6 +33,9 @@ def _patterns(ecosystem: str, name: str) -> list[re.Pattern]:
     if ecosystem == "Go":
         n = re.escape(name)
         return [re.compile(rf'"{n}(/[^"]*)?"')]
+    if ecosystem == "crates.io":
+        n = re.escape(name.replace("-", "_"))
+        return [re.compile(rf"\b(use\s+{n}\b|{n}::|extern\s+crate\s+{n}\b)")]
     return []
 
 
@@ -42,7 +48,8 @@ def annotate(findings: list[Finding], code: dict[str, str]) -> None:
         pats = _patterns(f.data.get("ecosystem", ""), f.package)
         if not pats:
             continue
-        hits = [path for path, text in code.items() if any(p.search(text) for p in pats)]
+        hits = [path for path, text in code.items()
+                if path.endswith(_SRC) and any(p.search(text) for p in pats)]
         f.reachable = bool(hits)
         f.data["imported_in"] = hits[:8]
         f.data["import_count"] = len(hits)
