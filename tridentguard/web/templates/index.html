@@ -1,24 +1,77 @@
 {% extends "base.html" %}
 {% block body %}
 <section class="hero">
-  <h1>Is this repo safe to ship?</h1>
+  <h1>Is this repository safe to ship?</h1>
+  <p class="sub">Paste any public GitHub repo. You get one verdict, the reasons, and the fix as a diff or a pull request.</p>
   <form method="post" action="/scan" class="scan">
     <input type="text" name="repo" value="{{ repo or '' }}" placeholder="owner/repo or https://github.com/owner/repo" required autofocus>
     <button type="submit">Scan</button>
   </form>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
-  <p class="hint">Dependencies, Dockerfiles and workflows. Try <code>het-khatusuriya/tridentguard-demo-app</code> or <code>psf/requests</code>.</p>
+  <p class="hint">Try <code>het-khatusuriya/tridentguard-demo-app</code> or <code>psf/requests</code>. Scans take 2 to 15 seconds.</p>
+</section>
+
+<section class="checks">
+  <div>
+    <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+    <h3>Known vulnerabilities</h3>
+    <p>Every pinned package against OSV.dev, with CISA known-exploited status and EPSS probability, so a CVE someone is using today outranks one nobody has touched.</p>
+  </div>
+  <div>
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg>
+    <h3>Reachability</h3>
+    <p>Whether your code actually imports the vulnerable package, and in which files. Installed-but-unused is ranked below used-in-three-places.</p>
+  </div>
+  <div>
+    <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+    <h3>Package health</h3>
+    <p>Deprecated, yanked, abandoned or days-old packages, npm install scripts, copyleft licences, and how many major versions you are behind.</p>
+  </div>
+  <div>
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="19" cy="17" r="2"/></svg>
+    <h3>Typosquats</h3>
+    <p>Names one edit or one suffix away from the top 5,000 packages on PyPI and npm, before they are installed.</p>
+  </div>
+  <div>
+    <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+    <h3>Leaked secrets</h3>
+    <p>Cloud keys, API tokens, private keys and database passwords committed anywhere in the tree, masked in the report.</p>
+  </div>
+  <div>
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>
+    <h3>CI and containers</h3>
+    <p>GitHub Actions that can be hijacked from a pull request, unpinned actions, missing permissions. Dockerfiles with floating tags, curl | sh, root users and baked-in secrets.</p>
+  </div>
+</section>
+
+<section class="how">
+  <h2>Where it sits</h2>
+  <table class="compare">
+    <thead><tr><th></th><th>Dependabot</th><th>Snyk Open Source</th><th>Socket</th><th>TridentGuard</th></tr></thead>
+    <tbody>
+      <tr><td>Vulnerability lookup</td><td class="y">yes</td><td class="y">yes</td><td class="y">yes</td><td class="y">yes</td></tr>
+      <tr><td>Exploited-in-the-wild and EPSS</td><td class="n">no</td><td class="p">priority score</td><td class="n">no</td><td class="y">yes</td></tr>
+      <tr><td>Is the package imported by my code</td><td class="n">no</td><td class="p">Java, JS</td><td class="n">no</td><td class="y">Python, JS, Go, Rust</td></tr>
+      <tr><td>Install scripts, deprecated, typosquats</td><td class="n">no</td><td class="n">no</td><td class="y">yes</td><td class="y">yes</td></tr>
+      <tr><td>GitHub Actions and Dockerfile checks</td><td class="n">no</td><td class="p">container only</td><td class="n">no</td><td class="y">yes</td></tr>
+      <tr><td>Leaked secrets</td><td class="p">separate product</td><td class="n">no</td><td class="n">no</td><td class="y">yes</td></tr>
+      <tr><td>Policy as code in the repo</td><td class="n">no</td><td class="p">paid</td><td class="y">yes</td><td class="y">yes</td></tr>
+      <tr><td>Fix pull request</td><td class="y">one per package</td><td class="y">yes</td><td class="n">no</td><td class="y">one PR, all files</td></tr>
+      <tr><td>SBOM and SARIF out</td><td class="p">API</td><td class="y">yes</td><td class="n">no</td><td class="y">yes</td></tr>
+      <tr><td>Runs without an account</td><td class="n">no</td><td class="n">no</td><td class="n">no</td><td class="y">yes</td></tr>
+    </tbody>
+  </table>
 </section>
 
 {% if recent %}
 <section>
-  <h2>Recent</h2>
+  <h2>Recent scans</h2>
   <table class="recent">
     {% for r in recent %}
     <tr>
       <td><a href="/r/{{ r.id }}">{{ r.repo }}</a></td>
       <td><span class="verdict {{ r.verdict|lower }}">{{ r.verdict }}</span></td>
-      <td class="num">{{ r.score }}/100</td>
+      <td class="num">{{ r.score }}<span class="muted">/100</span></td>
     </tr>
     {% endfor %}
   </table>

@@ -1,84 +1,197 @@
 {% extends "base.html" %}
-{% block title %}{{ r.repo }} &middot; {{ r.verdict }} - TridentGuard{% endblock %}
+{% block title %}{{ r.verdict }} {{ r.repo }} - TridentGuard{% endblock %}
 {% block body %}
-<section class="head">
-  <div>
-    <p class="crumb"><a href="/">scans</a> / <a href="https://github.com/{{ r.repo }}">{{ r.repo }}</a> @ <code>{{ r.commit[:10] }}</code></p>
-    <h1><span class="verdict big {{ r.verdict|lower }}">{{ r.verdict }}</span> {{ r.summary.headline }}</h1>
-    <p class="lede">{{ r.summary.risk }}</p>
+{% set vulns = r.findings|selectattr('kind', 'equalto', 'vuln')|list %}
+{% set supply = r.findings|selectattr('kind', 'in', ['typosquat', 'supply', 'license'])|list %}
+{% set leaks = r.findings|selectattr('kind', 'equalto', 'secret')|list %}
+{% set infra = r.findings|selectattr('kind', 'in', ['actions', 'docker'])|list %}
+{% set blocking = r.rules|selectattr('action', 'equalto', 'block')|list %}
+{% set warning = r.rules|selectattr('action', 'equalto', 'warn')|list %}
+
+<p class="crumb"><a href="/">scans</a> / <a href="https://github.com/{{ r.repo }}">{{ r.repo }}</a> <span class="muted">{{ r.ref }} @ {{ r.commit[:10] }}</span></p>
+
+<section class="verdict-box {{ r.verdict|lower }}">
+  <div class="v">{{ r.verdict }}</div>
+  <div class="words">
+    <h1>{{ r.summary.headline }}</h1>
+    <p>{{ r.summary.risk }}</p>
+    {% if blocking %}<p class="because"><b>Blocked by</b> {% for rule in blocking %}<code>{{ rule.rule }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% elif warning %}<p class="because"><b>Warnings from</b> {% for rule in warning %}<code>{{ rule.rule }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% else %}<p class="because">No policy rule matched.</p>{% endif %}
   </div>
   <dl class="stats">
     <div><dt>score</dt><dd>{{ r.score }}<small>/100</small></dd></div>
-    <div><dt>packages</dt><dd>{{ r.packages|length }}<small> {{ r.scan.pinned }} pinned</small></dd></div>
+    <div><dt>packages</dt><dd>{{ r.packages|length }}<small>{{ r.scan.direct }} direct</small></dd></div>
     <div><dt>findings</dt><dd>{{ r.findings|length }}</dd></div>
-    <div><dt>scan time</dt><dd>{{ "%.1f"|format(r.timings.total) }}<small>s</small></dd></div>
+    <div><dt>exploited</dt><dd class="{% if r.scan.exploited %}bad{% endif %}">{{ r.scan.exploited }}</dd></div>
+    <div><dt>time</dt><dd>{{ "%.1f"|format(r.timings.total) }}<small>s</small></dd></div>
   </dl>
 </section>
 
-<section class="grid">
-  <div class="col">
-    <h2>Fix these first</h2>
-    <ol class="priorities">
-      {% for p in r.summary.priorities %}
-      <li><strong>{{ p.finding }}</strong><br><span>{{ p.why }}</span></li>
-      {% endfor %}
-    </ol>
-    <p class="muted">{{ r.summary.effort }}</p>
+<div class="bar">
+  <div class="counts">
+    {% for k, v in r.counts.items() if v %}<span class="sev {{ k }}">{{ v }} {{ k }}</span>{% endfor %}
   </div>
-  <div class="col">
-    <h2>Policy</h2>
-    <p class="muted">{{ "repository tridentguard.yml" if r.scan.policy_source == "repo" else "built-in default policy" }}</p>
-    <table class="rules">
-      {% for rule in r.rules %}
-      <tr><td><span class="pill {{ rule.action }}">{{ rule.action }}</span></td><td>{{ rule.rule }}</td><td class="num">{{ rule.matched|length }}</td></tr>
-      {% else %}
-      <tr><td colspan="3" class="muted">No rule matched.</td></tr>
-      {% endfor %}
-    </table>
-    <p class="counts">
-      {% for k, v in r.counts.items() if v %}<span class="sev {{ k }}">{{ v }} {{ k }}</span> {% endfor %}
-    </p>
+  <nav class="jump">
+    <a href="#vulns">Vulnerabilities <b>{{ vulns|length }}</b></a>
+    <a href="#supply">Supply chain <b>{{ supply|length }}</b></a>
+    <a href="#secrets">Secrets <b>{{ leaks|length }}</b></a>
+    <a href="#infra">CI &amp; containers <b>{{ infra|length }}</b></a>
+    <a href="#deps">Dependencies <b>{{ r.packages|length }}</b></a>
+    {% if r.fix and r.fix.diff %}<a href="#fix">Fix <b>{{ r.fix.actions|length }}</b></a>{% endif %}
+  </nav>
+  <div class="exports">
+    <a href="/r/{{ r.id }}.json">json</a>
+    <a href="/r/{{ r.id }}.sbom.json">sbom</a>
+    <a href="/r/{{ r.id }}.sarif">sarif</a>
+    {% if r.pr_url %}<a class="button" href="{{ r.pr_url }}">View pull request</a>
+    {% elif r.pr_allowed and r.fix and r.fix.diff %}<form method="post" action="/r/{{ r.id }}/pr" class="inline"><button type="submit">Open fix PR</button></form>{% endif %}
   </div>
-</section>
+</div>
 
-<section>
-  <h2>Findings</h2>
-  {% if r.findings %}
+{% if r.summary.priorities %}
+<section class="first">
+  <h2>Do these first</h2>
+  <ol>
+    {% for p in r.summary.priorities %}<li><b>{{ p.finding }}</b> <span>{{ p.why }}</span></li>{% endfor %}
+  </ol>
+  <p class="muted">{{ r.summary.effort }}</p>
+</section>
+{% endif %}
+
+<section id="vulns">
+  <h2>Vulnerabilities <span class="n">{{ vulns|length }}</span></h2>
+  {% if vulns %}
   <table class="findings">
-    <thead><tr><th>severity</th><th>what</th><th>where</th><th>fix</th></tr></thead>
+    <thead><tr><th>package</th><th>severity</th><th>exploit data</th><th>used by code</th><th>advisories</th><th>upgrade</th></tr></thead>
     <tbody>
-    {% for f in r.findings %}
+    {% for f in vulns %}
     <tr>
+      <td class="pkg"><b>{{ f.package }}</b> {{ f.version }}<div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}{% if f.data.dev %} &middot; dev{% endif %}</div></td>
       <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
-      <td>
-        <strong>{{ f.title }}</strong>
-        {% if f.reachable is true %}<span class="tag hot">imported by your code</span>{% elif f.reachable is false %}<span class="tag">not imported</span>{% endif %}
-        <div class="detail">{{ f.detail }}</div>
-        {% if f.ids %}<div class="ids">{% for i in f.ids[:4] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}{% if f.ids|length > 4 %}+{{ f.ids|length - 4 }} more{% endif %}</div>{% endif %}
+      <td class="exploit">
+        {% if f.data.kev %}<span class="tag kev">exploited in the wild</span><div class="where">{{ f.data.kev[0] }}</div>
+        {% elif f.data.epss is not none %}<span class="epss {% if f.data.epss >= 0.1 %}hot{% endif %}">EPSS {{ "%.1f"|format(f.data.epss * 100) }}%</span><div class="where">{{ f.data.epss_cve }}</div>
+        {% else %}<span class="muted">no CVE</span>{% endif %}
       </td>
-      <td class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</td>
-      <td class="fixcell">{% if f.fix %}<code>{{ f.fix }}</code>{% endif %}{% if f.fixable %}<span class="tag auto">auto</span>{% endif %}</td>
+      <td>
+        {% if f.reachable is true %}<span class="tag hot">{{ f.data.import_count }} file{{ 's' if f.data.import_count != 1 }}</span>
+          <div class="where">{% for p in f.data.imported_in[:3] %}{{ p }}<br>{% endfor %}</div>
+        {% elif f.reachable is false %}<span class="tag">not imported</span>
+        {% else %}<span class="muted">unknown</span>{% endif %}
+      </td>
+      <td class="adv">
+        <b>{{ f.ids|length }}</b> <span class="detail">{{ f.detail }}</span>
+        <div class="ids">{% for i in f.ids[:3] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}{% if f.ids|length > 3 %}<span class="muted">+{{ f.ids|length - 3 }}</span>{% endif %}</div>
+      </td>
+      <td class="fixcell">
+        {% if f.data.fixed %}<b>{{ f.data.fixed }}</b> <span class="jump-tag {{ f.data.jump }}">{{ f.data.jump }}</span>{% if f.fixable %} <span class="tag auto">in PR</span>{% endif %}
+          {% if f.data.unfixed %}<div class="where">{{ f.data.unfixed }} without a fix</div>{% endif %}
+        {% elif f.severity == 'info' %}<span class="muted">retry later</span>
+        {% else %}<span class="muted">no fix published</span>{% endif %}
+      </td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <p class="muted">Nothing found.</p>
-  {% endif %}
+  {% else %}<p class="muted empty">No known vulnerabilities in {{ r.scan.pinned }} pinned packages.</p>{% endif %}
+</section>
+
+<section id="supply">
+  <h2>Supply chain <span class="n">{{ supply|length }}</span></h2>
+  {% if supply %}
+  <table class="findings three">
+    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <tbody>
+    {% for f in supply %}
+    <tr>
+      <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div></td>
+      <td class="detail">{{ f.detail }}</td>
+      <td class="fixcell">{{ f.fix or '' }}{% if f.data.hooks %}<pre>{% for k, v in f.data.hooks.items() %}{{ k }}: {{ v }}
+{% endfor %}</pre>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted empty">No typosquats, deprecated, yanked, abandoned or install-script packages among {{ r.scan.direct }} direct dependencies.</p>{% endif %}
+</section>
+
+<section id="secrets">
+  <h2>Secrets <span class="n">{{ leaks|length }}</span></h2>
+  {% if leaks %}
+  <table class="findings three">
+    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <tbody>
+    {% for f in leaks %}
+    <tr>
+      <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}:{{ f.line }}{% if f.data.test_file %} &middot; test code{% endif %}</div></td>
+      <td class="detail">{{ f.detail }}</td>
+      <td class="fixcell">{{ f.fix }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted empty">No credentials found in {{ r.files_seen }} files.</p>{% endif %}
+</section>
+
+<section id="infra">
+  <h2>CI and containers <span class="n">{{ infra|length }}</span></h2>
+  {% if infra %}
+  <table class="findings three">
+    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <tbody>
+    {% for f in infra %}
+    <tr>
+      <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div></td>
+      <td class="detail">{{ f.detail }}</td>
+      <td class="fixcell">{% if f.fix %}<code>{{ f.fix }}</code>{% endif %}{% if f.fixable %} <span class="tag auto">in PR</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted empty">{{ r.scan.workflows }} workflow{{ 's' if r.scan.workflows != 1 }} and the Dockerfiles look fine.</p>{% endif %}
+</section>
+
+<section id="deps">
+  <h2>Dependencies <span class="n">{{ r.packages|length }}</span></h2>
+  {% set direct = r.packages|selectattr('direct')|list %}
+  {% if direct %}
+  <table class="deps">
+    <thead><tr><th>package</th><th>installed</th><th>latest</th><th>behind</th><th>last release</th><th>licence</th><th>from</th></tr></thead>
+    <tbody>
+    {% for p in direct %}
+    <tr>
+      <td><b>{{ p.name }}</b> <span class="muted">{{ p.ecosystem }}</span></td>
+      <td>{{ p.version or '—' }}</td>
+      <td>{{ p.latest or '' }}</td>
+      <td>{% if p.behind == 'current' %}<span class="ok">current</span>{% elif p.behind %}<span class="behind {{ 'major' if 'major' in p.behind else 'minor' }}">{{ p.behind }}</span>{% endif %}</td>
+      <td>{{ p.released or '' }}</td>
+      <td>{{ p.license or '' }}</td>
+      <td class="where">{{ p.source }}{% if p.dev %} &middot; dev{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if r.packages|length > direct|length %}<p class="muted">{{ r.packages|length - direct|length }} more from lockfiles were checked for vulnerabilities and are in the SBOM.</p>{% endif %}
+  {% else %}<p class="muted empty">No manifests found.</p>{% endif %}
 </section>
 
 {% if r.fix and r.fix.diff %}
-<section>
-  <h2>Automatic fix</h2>
-  <p>{{ r.fix.actions|length }} changes.
-  {% if r.pr_url %}<a class="button" href="{{ r.pr_url }}">View pull request</a>
-  {% elif r.pr_allowed %}<form method="post" action="/r/{{ r.id }}/pr" class="inline"><button type="submit">Open pull request</button></form>
-  {% else %}<span class="muted">apply with <code>git apply</code></span>{% endif %}</p>
-  <ul class="changes">{% for a in r.fix.actions %}<li>{{ a.describe }} <span class="muted">{{ a.file }}</span></li>{% endfor %}</ul>
+<section id="fix">
+  <h2>Fix <span class="n">{{ r.fix.actions|length }}</span></h2>
+  <ul class="changes">{% for a in r.fix.actions %}<li>{{ a.describe }} <span class="where">{{ a.file }}</span></li>{% endfor %}</ul>
+  {% if r.fix.skipped %}<p class="muted">Skipped: {{ r.fix.skipped|join('; ') }}</p>{% endif %}
   <pre class="diff">{% for line in r.fix.diff.splitlines() %}<span class="{% if line.startswith('+') and not line.startswith('+++') %}add{% elif line.startswith('-') and not line.startswith('---') %}del{% elif line.startswith('@@') %}hunk{% endif %}">{{ line }}</span>
 {% endfor %}</pre>
+  <p class="muted">Save as <code>fix.patch</code> and run <code>git apply fix.patch</code>{% if r.pr_url %}, or see the <a href="{{ r.pr_url }}">pull request</a>{% endif %}.</p>
 </section>
 {% endif %}
 
-<p class="meta muted">{{ r.files_seen }} files &middot; {% for m in r.scan.manifests %}<code>{{ m }}</code> {% endfor %}&middot; <a href="/r/{{ r.id }}.json">json</a> &middot; <code>/badge/{{ r.repo }}.svg</code></p>
+<p class="meta">
+  <span>{{ r.files_seen }} files &middot; {% for m in r.scan.manifests %}<code>{{ m }}</code> {% endfor %}&middot; policy: {{ "repository tridentguard.yml" if r.scan.policy_source == "repo" else "default" }}</span>
+  <code>[![tridentguard]({{ base }}/badge/{{ r.repo }}.svg)]({{ base }})</code>
+</p>
 {% endblock %}
