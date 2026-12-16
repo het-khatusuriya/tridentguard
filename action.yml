@@ -1,0 +1,35 @@
+name: TridentGuard
+description: Supply-chain gate - vulnerabilities with exploit data, reachability, package health, typosquats, secrets, Actions and Dockerfile checks
+branding:
+  icon: shield
+  color: green
+inputs:
+  path:
+    description: Directory to scan
+    default: "."
+  fail-on:
+    description: Verdict that fails the job (warn or block)
+    default: block
+  policy:
+    description: Path to a tridentguard.yml, if not the one in the repo
+    default: ""
+  sarif:
+    description: Where to write SARIF for code scanning upload
+    default: tridentguard.sarif
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.12"
+    - shell: bash
+      run: pip install -q -r "${{ github.action_path }}/requirements.txt"
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        cd "${{ github.action_path }}"
+        python -m tridentguard scan "${{ github.workspace }}/${{ inputs.path }}" \
+          --fail-on "${{ inputs.fail-on }}" --no-explain \
+          --sarif "${{ github.workspace }}/${{ inputs.sarif }}" \
+          ${{ inputs.policy && format('--policy "{0}/{1}"', github.workspace, inputs.policy) || '' }}

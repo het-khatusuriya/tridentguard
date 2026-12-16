@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import __version__, fixes, store
+from .. import __version__, export, fixes, store
 from ..explain import summarize
 from ..fetch import RepoError, parse_url, snapshot
 from ..scan import scan_snapshot, to_dict
@@ -99,12 +99,12 @@ async def scan(request: Request, repo: str = Form(...)):
     return RedirectResponse(f"/r/{d['id']}", status_code=303)
 
 
-@app.get("/r/{rid}", response_class=HTMLResponse)
-async def report(request: Request, rid: str):
+@app.get("/r/{rid}.sbom.json")
+async def report_sbom(rid: str):
     d = store.load_report(rid)
     if not d:
         raise HTTPException(404)
-    return templates.TemplateResponse(request, "report.html", {"r": d, "version": __version__})
+    return JSONResponse(export.sbom(d), media_type="application/vnd.cyclonedx+json")
 
 
 @app.get("/r/{rid}.json")
@@ -113,6 +113,23 @@ async def report_json(rid: str):
     if not d:
         raise HTTPException(404)
     return JSONResponse(d)
+
+
+@app.get("/r/{rid}.sarif")
+async def report_sarif(rid: str):
+    d = store.load_report(rid)
+    if not d:
+        raise HTTPException(404)
+    return JSONResponse(export.sarif(d), media_type="application/sarif+json")
+
+
+@app.get("/r/{rid}", response_class=HTMLResponse)
+async def report(request: Request, rid: str):
+    d = store.load_report(rid)
+    if not d:
+        raise HTTPException(404)
+    return templates.TemplateResponse(request, "report.html", {
+        "r": d, "version": __version__, "base": str(request.base_url).rstrip("/")})
 
 
 @app.post("/r/{rid}/pr")

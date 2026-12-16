@@ -5,7 +5,7 @@ import asyncio
 import json
 import sys
 
-from . import fixes
+from . import export, fixes
 from .explain import summarize
 from .fetch import RepoError, local_snapshot, snapshot
 from .models import Report, Verdict
@@ -31,6 +31,10 @@ def _print(report: Report, summary, use_color: bool) -> None:
             tag = " [imported]"
         elif f.reachable is False:
             tag = " [not imported]"
+        if f.data.get("kev"):
+            tag += " [EXPLOITED]"
+        elif f.data.get("epss", 0) >= 0.1:
+            tag += f" [epss {f.data['epss']:.0%}]"
         where = f"{f.file}:{f.line}" if f.line else f.file
         print(f"  {f.severity.value.upper():<9} {f.title}{tag}")
         print(f"            {where}" + (f"  ->  {f.fix}" if f.fix else ""))
@@ -65,6 +69,12 @@ async def _run(args) -> int:
         plan = await fixes.plan(report)
         print()
         print(plan.diff(snap.manifests) or "(no automatic fixes)")
+    if args.sbom:
+        with open(args.sbom, "w") as fh:
+            json.dump(export.sbom(to_dict(report)), fh, indent=2)
+    if args.sarif:
+        with open(args.sarif, "w") as fh:
+            json.dump(export.sarif(to_dict(report)), fh, indent=2)
 
     order = ["PASS", "WARN", "BLOCK"]
     if args.fail_on and order.index(report.verdict.value) >= order.index(args.fail_on.upper()):
@@ -81,6 +91,8 @@ def main(argv=None) -> None:
     s.add_argument("--json", action="store_true", help="machine-readable output")
     s.add_argument("--diff", action="store_true", help="print the automatic fix as a unified diff")
     s.add_argument("--fail-on", choices=["warn", "block"], help="exit 1 at this verdict or worse")
+    s.add_argument("--sbom", metavar="FILE", help="write a CycloneDX 1.5 SBOM")
+    s.add_argument("--sarif", metavar="FILE", help="write SARIF for GitHub code scanning")
     s.add_argument("--no-explain", action="store_true")
     s.set_defaults(fn=_run)
     w = sub.add_parser("serve", help="run the web dashboard")
