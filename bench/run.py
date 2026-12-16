@@ -38,7 +38,7 @@ async def main():
     lines = [
         "# Benchmark", "",
         f"Date: {date.today()}. Python {platform.python_version()} on {platform.system()}, home broadband, "
-        "no GITHUB_TOKEN, OSV cache cleared before the run. Each repo scanned twice: cold, then with "
+        "GITHUB_TOKEN set, OSV cache cleared before the run. Each repo scanned twice: cold, then with "
         "advisory results cached (what a re-scan after a push looks like).", "",
         "| repo | files | packages (pinned) | findings | verdict | fetch | OSV cold | OSV warm | total cold | total warm |",
         "|---|---:|---:|---:|---|---:|---:|---:|---:|---:|",
@@ -56,8 +56,8 @@ async def main():
     demo = rows[0][1]
     for f in demo.findings:
         lines.append(f"- {f.severity.value}: {f.title}" + (" (imported)" if f.reachable else ""))
-    lines += ["", "Zero findings on psf/requests, which pins its actions to SHAs and has no pinned, vulnerable "
-                  "dependencies, is the expected result, not a miss."]
+    lines += ["", "A PASS on psf/requests, which pins its actions to SHAs and has no pinned, vulnerable "
+                  "dependencies, is the expected result, not a miss; its one finding is a stale dev dependency."]
     with open(os.path.join(os.path.dirname(__file__), "RESULTS.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 

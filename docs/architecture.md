@@ -13,12 +13,17 @@ fetch.py ──────────► Snapshot {manifests, code, commit}
    │                      4000 file cap, 512 KB per file. Only manifests,
    │                      Dockerfiles, workflows and source files are kept.
    ▼
-manifests/ ────────► [Package]        pip, npm, go.mod parsers (plugin registry)
+manifests/ ────────► [Package]        pip, npm, go.mod, Cargo and five lockfile parsers (plugin registry)
    │
-   ├─► osv.py ─────► [Finding: vuln]  one OSV query per package@version, 8 in flight,
-   │                                   SQLite cache, worst severity + smallest fix above current
+   ├─► osv.py ─────► [Finding: vuln]  batch prefilter, then one OSV query per package@version,
+   │        │                          SQLite cache, worst severity + smallest fix above current
+   │        └─► exploit.py ► annotate  CISA KEV membership (→ critical) and EPSS per CVE
+   ├─► registry.py ► [Finding: supply, license] + Package.latest/released/license/behind
+   │                                   PyPI, npm, proxy.golang.org, crates.io; direct deps only
    ├─► reach.py ───► annotate          is the vulnerable package imported anywhere?
    ├─► typosquat.py ► [Finding]        Damerau-Levenshtein ≤1 or suffix match vs top-5000 names
+   ├─► secrets.py ─► [Finding]         fixed-prefix credentials, plus generic assignments gated
+   │                                   on entropy and a placeholder list; test code is downgraded
    └─► lint/ ──────► [Finding]         Dockerfile + GitHub Actions rules
    ▼
 policy.py ─────────► Verdict + matched rules   tridentguard.yml from the repo, else built-in
@@ -27,7 +32,9 @@ explain.py ────────► Summary          model (optional, schema-
    ▼
 fixes.py ──────────► FixPlan          deterministic rewrites → unified diff → branch + PR
    ▼
-web/app.py  cli.py                    dashboard, JSON API, SVG badge; CLI with --fail-on for CI
+export.py ─────────► CycloneDX 1.5 SBOM, SARIF 2.1 (GitHub code scanning)
+   ▼
+web/app.py  cli.py  action.yml        dashboard, JSON API, SVG badge; CLI with --fail-on; composite Action
 ```
 
 ## Design choices
@@ -66,8 +73,11 @@ tarball download is repeated.
 
 ## Security notes
 
-- Repository input is parsed with a strict regex into owner/repo; the only
-  outbound hosts are api.github.com, api.osv.dev and api.anthropic.com.
+- Repository input is parsed with a strict regex into owner/repo; outbound
+  hosts are fixed: api.github.com, api.osv.dev, pypi.org, registry.npmjs.org,
+  proxy.golang.org, crates.io, cisa.gov, api.first.org and api.anthropic.com.
+- Secrets are never stored or shown in full; the report carries the first four
+  and last two characters.
 - Archives are read in memory with size and count caps; files are never
   executed or installed.
 - The GitHub token used for pull requests is scoped by the deployer to the
