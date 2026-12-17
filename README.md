@@ -2,7 +2,7 @@
 
 One scan of a GitHub repository, one verdict, the reasons, and the fix as a pull request.
 
-Live: [het-khatusuriya.github.io/tridentguard](https://het-khatusuriya.github.io/tridentguard/) (static reports rebuilt by Actions; run `python -m tridentguard serve` for the interactive version) · Demo target: [tridentguard-demo-app](https://github.com/het-khatusuriya/tridentguard-demo-app)
+Live: [het-khatusuriya.github.io/tridentguard](https://het-khatusuriya.github.io/tridentguard/) (hosted on GitHub Pages; open an issue titled `scan owner/repo` to scan any repository, or run `python -m tridentguard serve` locally) · Demo target: [tridentguard-demo-app](https://github.com/het-khatusuriya/tridentguard-demo-app)
 
 ![ci](https://github.com/het-khatusuriya/tridentguard/actions/workflows/ci.yml/badge.svg)
 
