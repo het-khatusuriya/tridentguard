@@ -66,9 +66,7 @@ jobs:
           slug=$(printf '%s' "$REPO" | tr 'A-Z' 'a-z' | sed 's#/#--#')
           line=$(grep -F " $REPO " scan.log | head -1 || true)
           if [ -n "$line" ]; then
-            body="**${line%% *}** for \`$REPO\`: ${line#* }
-
-Report: https://het-khatusuriya.github.io/tridentguard/r/$slug/"
+            body=$(printf '**%s** for `%s`: %s\n\nReport: https://het-khatusuriya.github.io/tridentguard/r/%s/' "${line%% *}" "$REPO" "${line#* }" "$slug")
           else
             body="Could not scan \`$REPO\`: repository not found, not public, or larger than 200 MB."
           fi
