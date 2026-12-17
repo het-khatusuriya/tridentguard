@@ -14,7 +14,18 @@
   <div class="v">{{ r.verdict }}</div>
   <div class="words">
     <h1>{{ r.summary.headline }}</h1>
-    <p>{{ r.summary.risk }}</p>
+    {% set used = vulns|selectattr('reachable', 'equalto', true)|list %}
+    {% set typos = r.findings|selectattr('kind', 'equalto', 'typosquat')|list %}
+    {% set pwn = infra|selectattr('severity', 'equalto', 'critical')|list %}
+    <p class="facts">
+      {% if r.scan.exploited %}<span class="fact bad">{{ r.scan.exploited }} exploited in the wild</span>{% endif %}
+      {% if used %}<span class="fact bad">{{ used|length }} vulnerable package{{ 's' if used|length != 1 }} used by your code</span>{% endif %}
+      {% if vulns|length > used|length %}<span class="fact">{{ vulns|length - used|length }} vulnerable, not imported</span>{% endif %}
+      {% if typos %}<span class="fact bad">{{ typos|length }} typosquat{{ 's' if typos|length != 1 }}</span>{% endif %}
+      {% if leaks %}<span class="fact bad">{{ leaks|length }} committed secret{{ 's' if leaks|length != 1 }}</span>{% endif %}
+      {% if pwn %}<span class="fact bad">CI can be hijacked from a PR</span>{% endif %}
+      {% if not r.findings %}<span class="fact ok">nothing found</span>{% endif %}
+    </p>
     {% if blocking %}<p class="because"><b>Blocked by</b> {% for rule in blocking %}<code>{{ rule.rule }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
     {% elif warning %}<p class="because"><b>Warnings from</b> {% for rule in warning %}<code>{{ rule.rule }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
     {% else %}<p class="because">No policy rule matched.</p>{% endif %}
@@ -49,21 +60,11 @@
   </div>
 </div>
 
-{% if r.summary.priorities %}
-<section class="first">
-  <h2>Do these first</h2>
-  <ol>
-    {% for p in r.summary.priorities %}<li><b>{{ p.finding }}</b> <span>{{ p.why }}</span></li>{% endfor %}
-  </ol>
-  <p class="muted">{{ r.summary.effort }}</p>
-</section>
-{% endif %}
-
 <section id="vulns">
   <h2>Vulnerabilities <span class="n">{{ vulns|length }}</span></h2>
   {% if vulns %}
   <table class="findings">
-    <thead><tr><th>package</th><th>severity</th><th>exploit data</th><th>used by code</th><th>advisories</th><th>upgrade</th></tr></thead>
+    <thead><tr><th>package</th><th>severity</th><th>exploited</th><th>used by code</th><th>advisories</th><th>upgrade to</th></tr></thead>
     <tbody>
     {% for f in vulns %}
     <tr>
@@ -81,8 +82,7 @@
         {% else %}<span class="muted">unknown</span>{% endif %}
       </td>
       <td class="adv">
-        <b>{{ f.ids|length }}</b> <span class="detail">{{ f.detail }}</span>
-        <div class="ids">{% for i in f.ids[:3] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}{% if f.ids|length > 3 %}<span class="muted">+{{ f.ids|length - 3 }}</span>{% endif %}</div>
+        <details><summary><b>{{ f.ids|length }}</b> {% for i in f.ids[:2] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}{% if f.ids|length > 2 %}<span class="muted">+{{ f.ids|length - 2 }}</span>{% endif %}</summary><div class="detail">{{ f.detail }}</div>{% if f.ids|length > 2 %}<div class="ids">{% for i in f.ids[2:12] %}<a href="https://osv.dev/vulnerability/{{ i }}">{{ i }}</a> {% endfor %}</div>{% endif %}</details>
       </td>
       <td class="fixcell">
         {% if f.data.fixed %}<b>{{ f.data.fixed }}</b> <span class="jump-tag {{ f.data.jump }}">{{ f.data.jump }}</span>{% if f.fixable %} <span class="tag auto">in PR</span>{% endif %}
@@ -101,13 +101,12 @@
   <h2>Supply chain <span class="n">{{ supply|length }}</span></h2>
   {% if supply %}
   <table class="findings three">
-    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <thead><tr><th>severity</th><th>finding</th><th>fix</th></tr></thead>
     <tbody>
     {% for f in supply %}
     <tr>
       <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
-      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div></td>
-      <td class="detail">{{ f.detail }}</td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div><details><summary>why</summary><div class="detail">{{ f.detail }}</div></details></td>
       <td class="fixcell">{{ f.fix or '' }}{% if f.data.hooks %}<pre>{% for k, v in f.data.hooks.items() %}{{ k }}: {{ v }}
 {% endfor %}</pre>{% endif %}</td>
     </tr>
@@ -121,13 +120,12 @@
   <h2>Secrets <span class="n">{{ leaks|length }}</span></h2>
   {% if leaks %}
   <table class="findings three">
-    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <thead><tr><th>severity</th><th>finding</th><th>fix</th></tr></thead>
     <tbody>
     {% for f in leaks %}
     <tr>
       <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
-      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}:{{ f.line }}{% if f.data.test_file %} &middot; test code{% endif %}</div></td>
-      <td class="detail">{{ f.detail }}</td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}:{{ f.line }}{% if f.data.test_file %} &middot; test code{% endif %}</div><details><summary>why</summary><div class="detail">{{ f.detail }}</div></details></td>
       <td class="fixcell">{{ f.fix }}</td>
     </tr>
     {% endfor %}
@@ -140,13 +138,12 @@
   <h2>CI and containers <span class="n">{{ infra|length }}</span></h2>
   {% if infra %}
   <table class="findings three">
-    <thead><tr><th>severity</th><th>what</th><th>why it matters</th><th>what to do</th></tr></thead>
+    <thead><tr><th>severity</th><th>finding</th><th>fix</th></tr></thead>
     <tbody>
     {% for f in infra %}
     <tr>
       <td><span class="sev {{ f.severity }}">{{ f.severity }}</span></td>
-      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div></td>
-      <td class="detail">{{ f.detail }}</td>
+      <td><b>{{ f.title }}</b><div class="where">{{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}</div><details><summary>why</summary><div class="detail">{{ f.detail }}</div></details></td>
       <td class="fixcell">{% if f.fix %}<code>{{ f.fix }}</code>{% endif %}{% if f.fixable %} <span class="tag auto">in PR</span>{% endif %}</td>
     </tr>
     {% endfor %}
@@ -186,7 +183,7 @@
   {% if r.fix.skipped %}<p class="muted">Skipped: {{ r.fix.skipped|join('; ') }}</p>{% endif %}
   <pre class="diff">{% for line in r.fix.diff.splitlines() %}<span class="{% if line.startswith('+') and not line.startswith('+++') %}add{% elif line.startswith('-') and not line.startswith('---') %}del{% elif line.startswith('@@') %}hunk{% endif %}">{{ line }}</span>
 {% endfor %}</pre>
-  <p class="muted">Save as <code>fix.patch</code> and run <code>git apply fix.patch</code>{% if r.pr_url %}, or see the <a href="{{ r.pr_url }}">pull request</a>{% endif %}.</p>
+  <p class="muted"><code>git apply fix.patch</code></p>
 </section>
 {% endif %}
 
