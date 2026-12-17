@@ -58,6 +58,8 @@ async def main(out: Path, repos: list[str]) -> None:
     (out / "policy.yml").write_text(DEFAULT_POLICY, encoding="utf-8")
     (out / ".nojekyll").write_text("")
     recent = []
+    seen: set[str] = set()
+    repos = [r for r in repos if r and not (r.lower() in seen or seen.add(r.lower()))]
     for repo in repos:
         d = await render_one(repo)
         if not d:

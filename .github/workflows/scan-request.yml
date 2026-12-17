@@ -1,0 +1,77 @@
+name: scan request
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: startsWith(github.event.issue.title, 'scan ')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - id: target
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          repo=$(printf '%s' "$TITLE" | sed -E 's#^scan +(https?://github\.com/)?##; s#/*$##' | grep -oE '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' || true)
+          if [ -z "$repo" ]; then echo "bad=1" >> "$GITHUB_OUTPUT"; else echo "repo=$repo" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.target.outputs.bad
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue comment ${{ github.event.issue.number }} -R ${{ github.repository }} -b "Title must be \`scan owner/repo\`."
+          gh issue close ${{ github.event.issue.number }} -R ${{ github.repository }}
+          exit 1
+      - id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list -R ${{ github.repository }} --label scan --state all -L 40 --json title \
+            --jq '.[].title' | sed -E 's#^scan +(https?://github\.com/)?##; s#/*$##' | grep -E '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' > earlier.txt || true
+          echo "earlier=$(tr '\n' ' ' < earlier.txt)" >> "$GITHUB_OUTPUT"
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/build_site.py site ${{ steps.target.outputs.repo }} ${{ steps.list.outputs.earlier }} \
+            het-khatusuriya/tridentguard-demo-app psf/requests pallets/flask \
+            expressjs/express gin-gonic/gin axios/axios tokio-rs/tokio | tee scan.log
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+      - if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ steps.target.outputs.repo }}
+        run: |
+          slug=$(printf '%s' "$REPO" | tr 'A-Z' 'a-z' | sed 's#/#--#')
+          line=$(grep -F " $REPO " scan.log | head -1 || true)
+          if [ -n "$line" ]; then
+            body="**${line%% *}** for \`$REPO\`: ${line#* }
+
+Report: https://het-khatusuriya.github.io/tridentguard/r/$slug/"
+          else
+            body="Could not scan \`$REPO\`: repository not found, not public, or larger than 200 MB."
+          fi
+          gh issue edit ${{ github.event.issue.number }} -R ${{ github.repository }} --add-label scan || true
+          gh issue comment ${{ github.event.issue.number }} -R ${{ github.repository }} -b "$body"
+          gh issue close ${{ github.event.issue.number }} -R ${{ github.repository }}

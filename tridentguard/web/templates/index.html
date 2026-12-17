@@ -4,7 +4,7 @@
   <h1>Check a GitHub repository before you merge it.</h1>
   <p class="sub">Vulnerable or fake packages, leaked secrets, hijackable CI. One verdict, and the fix as a pull request.</p>
   {% if static %}
-  <p class="scan-static"><a class="button" href="https://github.com/het-khatusuriya/tridentguard/actions/workflows/pages.yml">Scan a repository</a> <span class="hint">Run workflow with <code>owner/repo</code>. The report appears below in about a minute.</span></p>
+  <p class="scan-static"><a class="button" href="https://github.com/het-khatusuriya/tridentguard/issues/new?title=scan+owner%2Frepo&body=Replace+owner%2Frepo+in+the+title+and+submit.+The+verdict+is+posted+here+within+two+minutes+and+the+full+report+appears+on+the+site.">Scan a repository</a> <span class="hint">Opens a GitHub issue titled <code>scan owner/repo</code>. The verdict comes back as a comment, the report appears below.</span></p>
   {% else %}
   <form method="post" action="/scan" class="scan">
     <input type="text" name="repo" value="{{ repo or '' }}" placeholder="owner/repo" required autofocus>
